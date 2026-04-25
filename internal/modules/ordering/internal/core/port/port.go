@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/aburizalpurnama/project-structure/internal/modules/ordering/internal/core/entity"
+	"github.com/shopspring/decimal"
 )
 
 type TxManager interface {
@@ -18,6 +19,8 @@ type Repository interface {
 
 type Service interface {
 	CreateOrder(ctx context.Context) (*entity.Order, error)
+	AddItemToOrder(ctx context.Context, orderID, productID string, qty int, price decimal.Decimal) error
+	PayOrder(ctx context.Context, orderID string, amount decimal.Decimal) error
 }
 
 type EventPublisher interface {
