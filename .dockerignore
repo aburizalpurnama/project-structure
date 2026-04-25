@@ -1,0 +1,48 @@
+# =============================================================================
+# .dockerignore — Optimise Docker build context
+# =============================================================================
+
+# --- Version Control ---
+.git/
+.gitignore
+.gitattributes
+
+# --- IDE & Editor ---
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# --- OS Artifacts ---
+.DS_Store
+Thumbs.db
+
+# --- Go Build Artifacts ---
+build/
+tmp/
+*.out
+*.test
+*.prof
+
+# --- Environment & Secrets ---
+.env
+.env.*
+*.pem
+*.key
+
+# --- Documentation (not needed at runtime) ---
+README.md
+LICENSE
+
+# --- CI / CD ---
+.github/
+
+# --- Docker (prevent recursive build context) ---
+Dockerfile
+.dockerignore
+docker-compose*.yml
+
+# --- Coverage ---
+coverage.out
+coverage.html

@@ -1,0 +1,193 @@
+# =============================================================================
+# Docker Compose — Modular Monolith
+# =============================================================================
+# Architecture:
+#   - api       : Go HTTP server (modular monolith entry point)
+#   - migrator  : One-shot database migration runner
+#   - postgres  : Primary relational database
+#   - redis     : Caching / session store
+#
+# Usage:
+#   docker compose up -d              # Start all services
+#   docker compose run --rm migrator  # Run migrations manually
+#   docker compose down -v            # Tear down (including volumes)
+# =============================================================================
+
+services:
+  # ---------------------------------------------------------------------------
+  # PostgreSQL — Primary Database
+  # ---------------------------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    container_name: project-postgres
+    restart: unless-stopped
+    shm_size: 256mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-postgres} -d ${DB_NAME:-project}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    environment:
+      POSTGRES_USER: ${DB_USERNAME:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+      POSTGRES_DB: ${DB_NAME:-project}
+      TZ: ${DB_TIMEZONE:-Asia/Jakarta}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - app-network
+
+  # ---------------------------------------------------------------------------
+  # Redis — Cache / Session Store
+  # ---------------------------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    container_name: project-redis
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    command: >
+      sh -c 'exec redis-server --appendonly yes ${REDIS_PASSWORD:+--requirepass "$REDIS_PASSWORD"}'
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - app-network
+
+  # ---------------------------------------------------------------------------
+  # Migrator — One-shot Database Migration Runner
+  # ---------------------------------------------------------------------------
+  migrator:
+    image: ${IMAGE_TAG:-project-migrator:latest}
+    container_name: project-migrator
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: migrator
+      args:
+        - TARGETOS=linux
+        - TARGETARCH=amd64
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USERNAME: ${DB_USERNAME:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      DB_NAME: ${DB_NAME:-project}
+      DB_SSLMODE: ${DB_SSLMODE:-disable}
+      DB_TIMEZONE: ${DB_TIMEZONE:-Asia/Jakarta}
+      # Required by config.Load() even though migrator doesn't use these
+      REDIS_HOST: ${REDIS_HOST:-redis}
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      REDIS_DB: ${REDIS_DB:-0}
+      JWT_SECRET: ${JWT_SECRET:-migrator-placeholder}
+      JWT_EXPIRATION_MINUTES: ${JWT_EXPIRATION_MINUTES:-60}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
+      MAILGUN_API_KEY: ${MAILGUN_API_KEY:-migrator-placeholder}
+      MAILGUN_DOMAIN: ${MAILGUN_DOMAIN:-migrator-placeholder}
+      MAILGUN_SENDER_EMAIL: ${MAILGUN_SENDER_EMAIL:-migrator@placeholder.local}
+      TRACING_ENABLED: ${TRACING_ENABLED:-false}
+      TRACING_EXPORTER: ${TRACING_EXPORTER:-stdout}
+    networks:
+      - app-network
+    # Override default CMD to run all pending migrations
+    command: ["-cmd=up"]
+
+  # ---------------------------------------------------------------------------
+  # API Server — Modular Monolith HTTP Server
+  # ---------------------------------------------------------------------------
+  api:
+    image: ${IMAGE_TAG:-project-api:latest}
+    container_name: project-api
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: server
+      args:
+        - TARGETOS=linux
+        - TARGETARCH=amd64
+    restart: unless-stopped
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    ports:
+      - "${SERVER_PORT:-3000}:3000"
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      APP_NAME: ${APP_NAME:-project-structure}
+      APP_LOG_LEVEL: ${APP_LOG_LEVEL:-info}
+      SERVER_PORT: 3000
+
+      # Database
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USERNAME: ${DB_USERNAME:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      DB_NAME: ${DB_NAME:-project}
+      DB_SSLMODE: ${DB_SSLMODE:-disable}
+      DB_TIMEZONE: ${DB_TIMEZONE:-Asia/Jakarta}
+      DB_MAX_IDLE_CONNS: ${DB_MAX_IDLE_CONNS:-10}
+      DB_MAX_OPEN_CONNS: ${DB_MAX_OPEN_CONNS:-100}
+      DB_CONN_MAX_LIFETIME: ${DB_CONN_MAX_LIFETIME:-1h}
+      DB_LOG_LEVEL: ${DB_LOG_LEVEL:-warn}
+
+      # Redis
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      REDIS_DB: ${REDIS_DB:-0}
+
+      # Security
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
+      JWT_EXPIRATION_MINUTES: ${JWT_EXPIRATION_MINUTES:-60}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://localhost:3000}
+
+      # Mailgun
+      MAILGUN_API_KEY: ${MAILGUN_API_KEY:-}
+      MAILGUN_DOMAIN: ${MAILGUN_DOMAIN:-}
+      MAILGUN_SENDER_EMAIL: ${MAILGUN_SENDER_EMAIL:-}
+
+      # Tracing
+      TRACING_ENABLED: ${TRACING_ENABLED:-false}
+      TRACING_EXPORTER: ${TRACING_EXPORTER:-stdout}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_INSECURE: ${OTEL_EXPORTER_OTLP_INSECURE:-true}
+      OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_EXPORTER_OTLP_HEADERS:-}
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    networks:
+      - app-network
+
+# =============================================================================
+# Volumes
+# =============================================================================
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+
+# =============================================================================
+# Networks
+# =============================================================================
+networks:
+  app-network:
+    driver: bridge
