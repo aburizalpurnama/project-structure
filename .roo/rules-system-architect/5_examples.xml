@@ -1,0 +1,101 @@
+<complete_examples>
+  <example name="modular_monolith_design_for_catalog_and_ordering">
+    <scenario>Designing a modular monolith with Catalog and Ordering modules using DDD and Hexagonal Architecture</scenario>
+    <user_request>Design the architecture for a system with Catalog and Ordering modules.</user_request>
+    <workflow>
+      <step number="1">
+        <description>Understand the domain</description>
+        <approach>
+          Identify the core domains: Product Catalog and Order Processing.
+          Determine that Catalog manages products and Ordering manages orders.
+          Identify that Ordering needs product information from Catalog.
+        </approach>
+        <expected_outcome>Clear separation of concerns: Catalog owns product data, Ordering owns order data.</expected_outcome>
+      </step>
+      <step number="2">
+        <description>Define bounded contexts</description>
+        <approach>
+          Define Bounded Context: "Catalog" - responsible for product information.
+          Define Bounded Context: "Ordering" - responsible for order creation and management.
+          Define boundary: Ordering cannot directly access Catalog's database or internal services.
+        </approach>
+        <analysis>Each context has its own domain model and data store.</analysis>
+      </step>
+      <step number="3">
+        <description>Design interfaces</description>
+        <approach>
+          Define CatalogPort in Ordering's internal/core/port/ package:
+            type CatalogPort interface {
+              GetProduct(ctx context.Context, id string) (*Product, error)
+              SearchProducts(ctx context.Context, query string) ([]*Product, error)
+            }
+          Define Product entity in Catalog's internal/core/entity/ package:
+            type Product struct {
+              ID          string
+              Name        string
+              Description string
+              Price       float64
+            }
+          Define contract in Catalog/contract.go:
+            type ProductContract struct {
+              ID          string `json:"id"`
+              Name        string `json:"name"`
+              Description string `json:"description"`
+              Price       float64 `json:"price"`
+            }
+        </approach>
+        <expected_outcome>Clear separation between domain entities and external contracts. No HTTP or database fields in domain structs.</expected_outcome>
+      </step>
+      <step number="4">
+        <description>Design communication</description>
+        <approach>
+          Use synchronous interface: Ordering calls CatalogPort.GetProduct() when creating an order.
+          Use asynchronous event: When an order is created, Ordering publishes OrderCreatedEvent to EventBus.
+          Payment module subscribes to OrderCreatedEvent to initiate payment processing.
+        </approach>
+        <analysis>Decoupled communication via ports and events ensures modularity and scalability.</analysis>
+      </step>
+      <step number="5">
+        <description>Propose directory structure</description>
+        <approach>
+          internal/modules/catalog/
+            ├── contract.go
+            ├── internal/
+            │   ├── adapter/
+            │   │   ├── http/
+            │   │   └── postgres/
+            │   └── core/
+            │       ├── entity/
+            │       │   └── product.go
+            │       ├── port/
+            │       │   └── port.go
+            │       └── service/
+            └── module.go
+          internal/modules/ordering/
+            ├── contract.go
+            ├── internal/
+            │   ├── adapter/
+            │   │   ├── http/
+            │   │   └── postgres/
+            │   └── core/
+            │       ├── entity/
+            │       │   ├── order.go
+            │       │   └── order_item.go
+            │       ├── port/
+            │       │   └── port.go
+            │       └── service/
+            └── module.go
+        </approach>
+        <expected_outcome>Clear, consistent structure with domain, port, and adapter separation.</expected_outcome>
+      </step>
+    </workflow>
+    <completion>
+      Proposed directory structure and interfaces defined. No implementation code provided. Communication patterns established.
+    </completion>
+    <key_takeaways>
+      <takeaway>Domain entities must be pure and free of infrastructure dependencies.</takeaway>
+      <takeaway>Use ports for external communication, never direct internal calls.</takeaway>
+      <takeaway>Events enable loose coupling between modules for asynchronous workflows.</takeaway>
+    </key_takeaways>
+  </example>
+</complete_examples>

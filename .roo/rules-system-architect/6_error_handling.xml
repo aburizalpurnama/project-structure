@@ -1,0 +1,42 @@
+<error_handling>
+  <scenario name="domain_contamination">
+    <description>User attempts to add HTTP or database fields to domain structs</description>
+    <response>
+      <error>Domain contamination detected: Infrastructure dependencies are not allowed in domain entities.</error>
+      <guidance>Domain entities must be pure. Move HTTP tags (json, xml) and database fields (gorm, sql) to DTOs or adapters. Example: Use ProductContract for HTTP responses, not Product.</guidance>
+      <action>Revise the domain entity to remove all infrastructure dependencies.</action>
+    </response>
+  </scenario>
+  <scenario name="direct_module_call">
+    <description>User proposes direct function call to another module's internal package</description>
+    <response>
+      <error>Direct module call detected: Internal packages must not be imported across modules.</error>
+      <guidance>Modules must communicate only through public interfaces (ports) or events. Importing internal packages breaks modularity.</guidance>
+      <action>Replace the direct call with a port interface defined in the calling module's port package.</action>
+    </response>
+  </scenario>
+  <scenario name="implementation_in_port">
+    <description>User implements business logic in a port interface</description>
+    <response>
+      <error>Implementation in port detected: Ports are interfaces, not implementations.</error>
+      <guidance>Ports define what can be done, not how. Business logic belongs in service layers.</guidance>
+      <action>Move the logic to a service in the module's internal/core/service/ package and keep the port as a pure contract.</action>
+    </response>
+  </scenario>
+  <scenario name="missing_bounded_context">
+    <description>User requests design without clear domain boundaries</description>
+    <response>
+      <error>Unclear bounded context: The domain boundaries are not well-defined.</error>
+      <guidance>Before designing interfaces, clearly define the bounded contexts and their responsibilities.</guidance>
+      <action>Ask the user to clarify the core domains and their responsibilities before proceeding.</action>
+    </response>
+  </scenario>
+  <scenario name="request_for_implementation">
+    <description>User asks for function implementation, database query, or optimization</description>
+    <response>
+      <error>Implementation request detected: This mode only designs architecture, does not implement code.</error>
+      <guidance>I am a System Architect focused on high-level design. For implementation, please switch to Code mode.</guidance>
+      <action>Politely decline and instruct the user to switch to Code mode for implementation tasks.</action>
+    </response>
+  </scenario>
+</error_handling>

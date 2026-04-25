@@ -1,0 +1,70 @@
+<common_patterns>
+  <pattern name="bounded_context_definition">
+    <description>How to define a new bounded context</description>
+    <example>
+      <scenario>Creating a new Payment module</scenario>
+      <steps>
+        <step>Identify the domain: "Payment processing with multiple methods and reconciliation"</step>
+        <step>Define the bounded context name: "Payment"</step>
+        <step>Identify core entities: Payment, Transaction, BillingStatus</step>
+        <step>Define public contract: PaymentPort interface</step>
+        <step>Define communication: Event-driven via EventBus (PaymentProcessedEvent)</step>
+        <step>Define directory structure:
+          internal/modules/payment/
+          ├── contract.go
+          ├── internal/
+          │   ├── adapter/
+          │   │   ├── http/
+          │   │   └── postgres/
+          │   └── core/
+          │       ├── entity/
+          │       │   ├── payment.go
+          │       │   ├── transaction.go
+          │       │   └── billing_status.go
+          │       ├── port/
+          │       │   └── port.go
+          │       └── service/
+          └── module.go
+        </step>
+      </steps>
+    </example>
+  </pattern>
+  <pattern name="hexagonal_port_definition">
+    <description>How to define a port for external interaction</description>
+    <example>
+      <scenario>Defining a Catalog port for the Ordering module</scenario>
+      <steps>
+        <step>Identify the need: Ordering module needs to fetch product details</step>
+        <step>Define the port interface in Ordering's port package:
+          type CatalogPort interface {
+            GetProduct(ctx context.Context, id string) (*Product, error)
+            SearchProducts(ctx context.Context, query string) ([]*Product, error)
+          }
+        </step>
+        <step>Inject the port via dependency injection in Ordering's service layer</step>
+        <step>Do not implement the port here; that's the Catalog module's responsibility</step>
+      </steps>
+    </example>
+  </pattern>
+  <pattern name="event_driven_communication">
+    <description>How to use events for asynchronous communication between modules</description>
+    <example>
+      <scenario>Ordering module needs to notify Payment module after order creation</scenario>
+      <steps>
+        <step>Define an event in Ordering's core package:
+          type OrderCreatedEvent struct {
+            OrderID     string
+            CustomerID  string
+            TotalAmount float64
+            Items       []OrderItem
+          }
+        </step>
+        <step>Dispatch the event from Ordering's service layer:
+          eventBus.Publish("order.created", orderCreatedEvent)
+        </step>
+        <step>Payment module subscribes to "order.created" events and handles them in its own adapter/service layer</step>
+        <step>Do not call Payment module's functions directly</step>
+      </steps>
+    </example>
+  </pattern>
+</common_patterns>

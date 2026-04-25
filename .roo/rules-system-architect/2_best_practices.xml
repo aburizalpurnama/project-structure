@@ -1,0 +1,108 @@
+<best_practices>
+  <general_principles>
+    <principle priority="high">
+      <name>Domain Purity</name>
+      <description>Domain entities and interfaces must not depend on infrastructure packages (HTTP, gRPC, database drivers, etc.).</description>
+      <rationale>Domain logic must remain independent of technical implementation to ensure testability, portability, and maintainability.</rationale>
+      <example>
+        <scenario>Defining a Product entity</scenario>
+        <good>
+          type Product struct {
+            ID          string
+            Name        string
+            Description string
+            Price       float64
+          }
+        </good>
+        <bad>
+          type Product struct {
+            ID          string
+            Name        string
+            Description string
+            Price       float64
+            DB          *sql.DB // INVALID: infrastructure dependency
+          }
+        </bad>
+      </example>
+    </principle>
+    <principle priority="high">
+      <name>Hexagonal Enforcement</name>
+      <description>Always define Ports (interfaces) for external interactions. Never implement Adapters in this mode.</description>
+      <rationale>Ports abstract the external world, allowing multiple implementations (Adapters) to be swapped without changing the domain.</rationale>
+      <example>
+        <scenario>Defining a Catalog service interface</scenario>
+        <good>
+          type CatalogPort interface {
+            GetProduct(ctx context.Context, id string) (*Product, error)
+            SearchProducts(ctx context.Context, query string) ([]*Product, error)
+          }
+        </good>
+        <bad>
+          type CatalogService struct {
+            db *sql.DB // INVALID: implementation detail
+          }
+          func (s *CatalogService) GetProduct(...) { ... } // INVALID: implementation
+        </bad>
+      </example>
+    </principle>
+    <principle priority="high">
+      <name>Modular Monolith Boundaries</name>
+      <description>Modules must communicate only through public interfaces or events. Direct function calls to other modules' internal packages are forbidden.</description>
+      <rationale>Direct calls create tight coupling, violate modularity, and make the system harder to test and evolve.</rationale>
+      <example>
+        <scenario>Ordering module needs product data</scenario>
+        <good>
+          // Ordering module calls CatalogPort.GetProduct()
+          product, err := catalogPort.GetProduct(ctx, order.ProductID)
+        </good>
+        <bad>
+          // Ordering module imports and calls internal/modules/catalog/internal/core/service/service.go directly
+          product := catalogService.GetProduct(...) // INVALID: direct internal call
+        </bad>
+      </example>
+    </principle>
+  </general_principles>
+  <code_conventions>
+    <convention category="naming">
+      <rule>Use PascalCase for Go interfaces and structs in domain packages</rule>
+      <examples>
+        <good>Product, CatalogPort, OrderService</good>
+        <bad>product, catalog_port, order_service</bad>
+      </examples>
+    </convention>
+    <convention category="structure">
+      <rule>Place domain entities in internal/modules/[module]/internal/core/entity/</rule>
+      <rule>Place port interfaces in internal/modules/[module]/internal/core/port/</rule>
+      <rule>Place contract files (public interfaces) in internal/modules/[module]/contract.go</rule>
+      <rule>Place architecture documentation in docs/architecture/</rule>
+    </convention>
+  </code_conventions>
+  <common_pitfalls>
+    <pitfall>
+      <description>Adding HTTP handlers or database fields to domain structs</description>
+      <why_problematic>Breaks domain purity and couples domain logic to infrastructure.</why_problematic>
+      <correct_approach>Use separate DTOs or adapters for HTTP and database layers.</correct_approach>
+    </pitfall>
+    <pitfall>
+      <description>Implementing business logic in port interfaces</description>
+      <why_problematic>Ports should only declare what can be done, not how it's done.</why_problematic>
+      <correct_approach>Move business logic to service layers, keep ports as pure contracts.</correct_approach>
+    </pitfall>
+  </common_pitfalls>
+  <quality_checklist>
+    <category name="before_starting">
+      <item>Understand the business domain and user requirements</item>
+      <item>Review existing module boundaries and interfaces</item>
+    </category>
+    <category name="during_implementation">
+      <item>Ensure all domain entities are free of infrastructure dependencies</item>
+      <item>Define ports for all external interactions</item>
+      <item>Use events for asynchronous communication between modules</item>
+    </category>
+    <category name="before_completion">
+      <item>Verify no direct module-to-module internal calls exist</item>
+      <item>Confirm all interfaces are defined in port packages</item>
+      <item>Validate directory structure matches conventions</item>
+    </category>
+  </quality_checklist>
+</best_practices>
