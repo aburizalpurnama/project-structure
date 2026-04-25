@@ -1,10 +1,14 @@
+# =============================================================================
+# Makefile — Modular Monolith Project
+# =============================================================================
 # This tells Make that these targets aren't actual files.
 # This prevents conflicts if a file with the same name exists.
 .PHONY: all build run run-hot test test-cover lint tidy clean \
-docker-build docker-build-server docker-build-migrator docker-build-all \
-podman-build podman-build-server podman-build-migrator podman-build-all \
-help install-tools \
-migration-create migration-up migration-down migration-status migration-fix
+	docker-build docker-build-server docker-build-migrator docker-build-all \
+	docker-compose-up docker-compose-down docker-compose-logs docker-compose-migrate \
+	podman-build podman-build-server podman-build-migrator podman-build-all \
+	help install-tools \
+	migration-create migration-up migration-down migration-status migration-fix
 
 # Sets the default command to run when 'make' is called without arguments.
 .DEFAULT_GOAL := help
@@ -16,9 +20,8 @@ TAG := latest
 
 BINARY_NAME := main
 TMP_DIR := ./tmp
-SERVER_CMD_PATH := ./cmd/server
-MIGRATION_CMD_PATH := ./cmd/migration
-MIGRATION_DIR := ./internal/app/database/migration
+SERVER_CMD_PATH := ./cmd/api
+MIGRATOR_CMD_PATH := ./cmd/migrator
 
 # Tools version
 GOOSE_VERSION := latest
@@ -29,10 +32,10 @@ GOLANGCI_VERSION := v2.5.0
 BINARY_FILE := $(TMP_DIR)/$(BINARY_NAME)
 
 # Detect Windows OS (MINGW or CYGWIN) and append .exe
-ifeq ($(findstring MINGW,$(shell uname -s)),MINGW)
+ifneq (,$(findstring MINGW,$(shell uname -s)))
     BINARY_FILE := $(TMP_DIR)/$(BINARY_NAME).exe
 endif
-ifeq ($(findstring CYGWIN,$(shell uname -s)),CYGWIN)
+ifneq (,$(findstring CYGWIN,$(shell uname -s)))
     BINARY_FILE := $(TMP_DIR)/$(BINARY_NAME).exe
 endif
 
@@ -64,24 +67,21 @@ tidy: ## Tidy go.mod and go.sum
 # --- Tools Installation ---
 install-tools: ## Install required Go development tools (goose, air, golangci-lint)
 	@echo "Installing development tools to $(GOBIN)..."
-
-	@# Install goose (masih aman via go install)
+	@# Install goose
 	@if ! command -v goose &> /dev/null; then \
 		echo "Installing goose..."; \
 		go install github.com/pressly/goose/v3/cmd/goose@$(GOOSE_VERSION); \
 	else \
 		echo "goose is already installed."; \
 	fi
-
-	@# Install air (masih aman via go install)
+	@# Install air
 	@if ! command -v air &> /dev/null; then \
 		echo "Installing air..."; \
 		go install github.com/air-verse/air@$(AIR_VERSION); \
 	else \
 		echo "air is already installed."; \
 	fi
-
-	@# Install golangci-lint (menggunakan metode biner)
+	@# Install golangci-lint
 	@if ! command -v golangci-lint &> /dev/null; then \
 		echo "Installing golangci-lint..."; \
 		case "$$(uname -s)" in \
@@ -110,7 +110,6 @@ test: ## Run all unit tests for internal packages
 test-cover: ## Run tests and open the HTML coverage report
 	@echo "Running tests with coverage..."
 	@go list ./internal/... | xargs go test -coverprofile=coverage.out
-
 	@go tool cover -html=coverage.out
 
 lint: ## Run the Go linter (golangci-lint)
@@ -129,21 +128,24 @@ migration-create: ## Create a new SQL migration file (e.g., make migration-creat
 
 migration-up: ## Run all pending 'up' migrations
 	@echo "Running migrations up..."
-	@go run $(MIGRATION_CMD_PATH)/. up
+	@go run $(MIGRATOR_CMD_PATH)/. up
 
 migration-down: ## Roll back the last 'up' migration
 	@echo "Running migrations down..."
-	@go run $(MIGRATION_CMD_PATH)/. down
+	@go run $(MIGRATOR_CMD_PATH)/. down
 
 migration-status: ## Check migration status
 	@echo "Checking migration status..."
-	@go run $(MIGRATION_CMD_PATH)/. status
+	@go run $(MIGRATOR_CMD_PATH)/. status
 
 migration-fix: ## Apply sequential ordering to migrations
 	@echo "Apply sequential ordering to migrations..."
-	@go run $(MIGRATION_CMD_PATH)/. fix
+	@go run $(MIGRATOR_CMD_PATH)/. fix
 
-# --- Docker ---
+# =============================================================================
+# Docker Build Targets
+# =============================================================================
+
 docker-build: build ## Build the production Container image
 	@echo "Building Container image..."
 	@docker build -t $(BINARY_NAME):latest .
@@ -158,7 +160,41 @@ docker-build-migrator: ## Build the migrator container image (migrator stage)
 
 docker-build-all: docker-build-server docker-build-migrator ## Build all container images (server and migrator)
 
-# --- Podman ---
+# =============================================================================
+# Docker Compose Targets
+# =============================================================================
+
+docker-compose-up: ## Start all services with Docker Compose (detached)
+	@echo "Starting all services with Docker Compose..."
+	@docker compose up -d --build
+
+docker-compose-down: ## Stop and remove all containers, networks (preserves volumes)
+	@echo "Stopping all services..."
+	@docker compose down
+
+docker-compose-down-clean: ## Stop all services and remove volumes (⚠️ destroys data)
+	@echo "⚠️  Stopping all services and removing volumes..."
+	@docker compose down -v
+
+docker-compose-logs: ## Tail logs from all services
+	@echo "Tailing logs..."
+	@docker compose logs -f
+
+docker-compose-migrate: ## Run database migrations manually
+	@echo "Running database migrations..."
+	@docker compose run --rm migrator
+
+docker-compose-ps: ## List running services
+	@docker compose ps
+
+docker-compose-restart-api: ## Restart only the API service (zero-downtime for config changes)
+	@echo "Restarting API service..."
+	@docker compose up -d --force-recreate --no-deps api
+
+# =============================================================================
+# Podman Build Targets
+# =============================================================================
+
 podman-build: build ## Build the main production container image using Podman
 	@echo "Building container image..."
 	@podman build -t $(BINARY_NAME):latest .
@@ -173,11 +209,19 @@ podman-build-migrator: ## Build the migrator container image using Podman
 
 podman-build-all: podman-build-server podman-build-migrator ## Build all container images using Podman
 
+# =============================================================================
+# Cleanup
+# =============================================================================
+
 clean: ## Clean build artifacts (tmp dir, build dir, coverage)
 	@echo "Cleaning build artifacts..."
 	@rm -rf build
 	@rm -f coverage.out
 	@rm -rf tmp
+
+# =============================================================================
+# Help
+# =============================================================================
 
 help: ## Show this help message
 	@echo "Available commands:"
