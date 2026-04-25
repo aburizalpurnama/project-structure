@@ -49,11 +49,11 @@ func (h *handler) HandleOrderCreated(ctx context.Context, id string, rawPayload 
 
 	products := make([]port.ProductDTO, len(payload.Products))
 	for i, p := range payload.Products {
-		products[i].ProductId = p.ProductID
-		products[i].Qty = p.Qty
+		products[i].ID = p.ProductID
+		products[i].Quantity = p.Qty
 	}
 
-	req := port.DispacthProductsReq{
+	req := port.DispatchProductsReq{
 		EventID:  id,
 		OrderID:  payload.OrderId,
 		Products: products,

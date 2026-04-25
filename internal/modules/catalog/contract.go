@@ -1,8 +1,15 @@
 package catalog
 
-// berisi interface dan DTO dari module catalog yang bisa digunakan oleh module lain untuk berinteraksi dengan module catalog
-// DTO
-type ()
+import (
+	"context"
 
-type API interface {
+	"github.com/aburizalpurnama/project-structure/internal/modules/catalog/internal/core/port"
+)
+
+// CatalogAPI is the public contract exposed by the Catalog module to other
+// modules and to the server's dependency injection layer.
+type CatalogAPI interface {
+	CreateProduct(ctx context.Context, req port.CreateProductReq) (*port.ProductDTO, error)
+	RestockProduct(ctx context.Context, productID string, qty int) error
+	DispatchProducts(ctx context.Context, req port.DispatchProductsReq) error
 }

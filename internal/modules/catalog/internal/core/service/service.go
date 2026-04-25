@@ -47,14 +47,14 @@ func (s *service) CreateProduct(ctx context.Context, req port.CreateProductReq) 
 	return newProduct, nil
 }
 
-func (s *service) RestockProduct(ctx context.Context, product_id string, qty int) error {
-	products, err := s.repo.FindByIDs(ctx, []string{product_id})
+func (s *service) RestockProduct(ctx context.Context, req port.RestockProductReq) error {
+	products, err := s.repo.FindByIDs(ctx, []string{req.ProductID})
 	if err != nil {
 		return err
 	}
 
 	product := products[0]
-	err = product.Restock(qty)
+	err = product.Restock(req.Qty)
 	if err != nil {
 		return err
 	}
@@ -62,14 +62,14 @@ func (s *service) RestockProduct(ctx context.Context, product_id string, qty int
 	return s.repo.Update(ctx, product)
 }
 
-func (s *service) DispatchProducts(ctx context.Context, req port.DispacthProductsReq) error {
+func (s *service) DispatchProducts(ctx context.Context, req port.DispatchProductsReq) error {
 	return s.txManager.RunInTransaction(ctx, func(ctxTx context.Context) error {
 		productIds := make([]string, len(req.Products))
 		productMap := make(map[string]port.ProductDTO, len((req.Products)))
 
 		for i, p := range req.Products {
-			productIds[i] = p.ProductId
-			productMap[p.ProductId] = p
+			productIds[i] = p.ID
+			productMap[p.ID] = p
 		}
 
 		products, err := s.repo.FindByIDs(ctxTx, productIds)
@@ -78,7 +78,7 @@ func (s *service) DispatchProducts(ctx context.Context, req port.DispacthProduct
 		}
 
 		for _, p := range products {
-			err = p.Dispatch(productMap[p.ID].Qty)
+			err = p.Dispatch(productMap[p.ID].Quantity)
 			if err != nil {
 				return err
 			}

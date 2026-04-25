@@ -12,7 +12,7 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-func InitModule(ctx context.Context, db *sql.DB, mux *chi.Mux, eventBus *eventbus.InMemory) API {
+func InitModule(ctx context.Context, db *sql.DB, mux *chi.Mux, eventBus *eventbus.InMemory) CatalogAPI {
 	txManager := postgres.NewTxManager(db)
 	repo := postgres.NewRepository(db)
 	svc := service.New(txManager, repo)
@@ -23,5 +23,5 @@ func InitModule(ctx context.Context, db *sql.DB, mux *chi.Mux, eventBus *eventbu
 	eventHandler := inmemory.NewHandler(svc)
 	inmemory.RegisterSubscribers(ctx, eventBus, eventHandler)
 
-	return svc
+	return httpHandler
 }
