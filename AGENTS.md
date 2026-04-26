@@ -11,21 +11,12 @@ This file provides guidance to agents when working with code in this repository.
 - **Soft references between modules**: Cross-module foreign keys are NOT enforced at DB level (e.g., `ordering.order_items.product_id` has no FK to `catalog.products`).
 - **Idempotency via `processed_events`**: Each module has its own `processed_events` table. Always check before processing an event, and insert in the same transaction.
 - **Unrecoverable events are Acked, not Nacked**: In event handlers, if JSON unmarshal fails, return `nil` (Ack) — retrying would produce the same error. See [`inmemory/handler.go:47`](internal/modules/catalog/internal/adapter/inmemory/handler.go:47).
-- **Compile-time interface check**: Repositories use `var _ port.Repository = (*repository)(nil)` to verify interface compliance.
 
 ## Build & Test
 
-```sh
-make test          # runs `go list ./internal/... | xargs go test -v -cover`
-make test-cover    # test with coverage + HTML report
-make lint          # golangci-lint run
-make run           # go run ./cmd/api/.
-make migration-up  # go run ./cmd/migrator/. up
-```
-
-- **No tests exist yet** — `make test` will find zero test files.
-- **Migration commands** require `MIGRATION_DIR` env var for `migration-create`.
-- **Outbox relay** is configured per-module in [`ordering/module.go:50`](internal/modules/ordering/module.go:50) with `batchSize=50, interval=2s`.
+- Migration commands require `MIGRATION_DIR` environment variable for `migration-create`.
+- Outbox relay is configured per-module in [`ordering/module.go:50`](internal/modules/ordering/module.go:50) with `batchSize=50, interval=2s`.
+- Migrator uses `goose.SetBaseFS(nil)` before each module to switch the embedded FS — see [`cmd/migrator/main.go:59`](cmd/migrator/main.go:59).
 
 ## Code Style
 
